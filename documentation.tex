@@ -1,0 +1,311 @@
+\documentclass[12pt,a4paper]{report}
+
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  citecolor=blue,
+  pdftitle={System Monitoring Tool Documentation}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{System Monitoring Tool}
+\lhead{Documentation}
+\cfoot{\thepage}
+
+\definecolor{codebg}{rgb}{0.97,0.97,0.97}
+\definecolor{codeborder}{rgb}{0.85,0.85,0.85}
+\definecolor{codekw}{rgb}{0.10,0.20,0.60}
+\definecolor{codecomment}{rgb}{0.35,0.35,0.35}
+\definecolor{codestring}{rgb}{0.55,0.10,0.10}
+
+\lstdefinestyle{bash}{
+  language=bash,
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeborder},
+  breaklines=true,
+  columns=fullflexible,
+  keywordstyle=\color{codekw},
+  commentstyle=\color{codecomment},
+  stringstyle=\color{codestring},
+  showstringspaces=false
+}
+
+\lstdefinestyle{yaml}{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeborder},
+  breaklines=true,
+  columns=fullflexible,
+  keywordstyle=\color{codekw},
+  commentstyle=\color{codecomment},
+  stringstyle=\color{codestring},
+  showstringspaces=false
+}
+
+\onehalfspacing
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{1cm}
+
+  {\Large \textbf{System Monitoring Tool}}\\[0.4cm]
+  {\large Professional Documentation (LaTeX)}\\[1.2cm]
+
+  \begin{tabular}{rl}
+    Student: & \textbf{Ahmed} \\
+    Course: & \textbf{Operating Systems} \\
+    Instructor: & \textbf{\emph{(edit this field)}} \\
+    University/Faculty: & \textbf{\emph{(edit this field)}} \\
+    Date: & \textbf{\today} \\
+  \end{tabular}
+
+  \vfill
+
+  \textbf{Project Repository / Folder:}\\
+  \texttt{System-Monitoring-Tool-Linux}
+
+  \vspace*{1cm}
+\end{titlepage}
+
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+\chapter{Overview}
+
+\section{Project Goal}
+This project collects and reports key system monitoring metrics commonly required in an Operating Systems course, including CPU usage, CPU temperature, memory usage, disk usage and health, network information, and system load.
+
+The project supports two main workflows:
+\begin{enumerate}
+  \item \textbf{Local execution} (Linux/WSL for shell scripts, Windows for GUI).
+  \item \textbf{Dockerized execution} with separated containers for data collection, reporting, and web visualization.
+\end{enumerate}
+
+\section{Key Deliverables}
+\begin{itemize}
+  \item Detailed text logs: \texttt{logs/report\_*.txt}
+  \item Markdown reports: \texttt{logs/report\_*.md}
+  \item Live HTML report: \texttt{report.html} (auto-refreshing)
+  \item Optional time-series storage in \textbf{InfluxDB 2.x}
+\end{itemize}
+
+\chapter{Architecture}
+
+\section{Components}
+\begin{longtable}{p{0.22\textwidth}p{0.73\textwidth}}
+\toprule
+\textbf{Component} & \textbf{Responsibility} \\
+\midrule
+\texttt{monitor.sh} & Collects system metrics and writes a detailed TXT report; optionally writes a subset of metrics to InfluxDB 2.x. \\
+\texttt{markdown\_report.sh} & Generates a comprehensive Markdown report with multiple sections (CPU, temperature, memory, disk, network, alerts, etc.). \\
+\texttt{html\_report.sh} & Generates \texttt{report.html} as a \emph{live} view of the most recent TXT log and highlights CPU temperature. \\
+\texttt{serve.sh} & Runs a simple HTTP server (Python) to serve \texttt{report.html} and the \texttt{logs/} directory on port 8080. \\
+\texttt{system\_monitor\_gui.py} & Tkinter GUI for live monitoring. Includes CPU temperature support (Windows and Linux). \\
+\bottomrule
+\end{longtable}
+
+\section{Docker Services (Compose)}
+The Docker setup separates responsibilities into multiple containers:
+\begin{itemize}
+  \item \textbf{collector}: runs \texttt{monitor.sh} periodically.
+  \item \textbf{reporter}: runs \texttt{markdown\_report.sh} and \texttt{html\_report.sh} periodically.
+  \item \textbf{web}: serves the project directory (including \texttt{report.html}) on port 8080.
+  \item \textbf{influxdb}: InfluxDB 2.x storage and UI/API on port 8086.
+\end{itemize}
+
+\chapter{Data Collection}
+
+\section{CPU Usage}
+\begin{itemize}
+  \item Primary method: \texttt{mpstat} from the \texttt{sysstat} package.
+  \item Fallback: \texttt{top} parsing if \texttt{mpstat} is unavailable.
+\end{itemize}
+
+\section{CPU Temperature (Mandatory Metric)}
+CPU temperature is collected using a layered approach to maximize compatibility:
+\begin{enumerate}
+  \item \textbf{Linux sysfs thermal zones}: \texttt{/sys/class/thermal/thermal\_zone*/temp}
+  \item \textbf{Linux hwmon interface}: \texttt{/sys/class/hwmon/hwmon*/temp*\_input}
+  \item \textbf{Fallback to lm-sensors}: \texttt{sensors}
+\end{enumerate}
+
+\textbf{Important note:} In Windows/WSL Docker, sensor files are often not exposed to containers, so CPU temperature may appear as \texttt{N/A}. On a real Linux host/VM, temperature is typically available.
+
+\section{Disk Usage and SMART Health}
+\begin{itemize}
+  \item Disk usage: \texttt{df -h}, \texttt{lsblk}
+  \item SMART health (if available): \texttt{smartctl}
+\end{itemize}
+
+\section{Network and Connectivity}
+\begin{itemize}
+  \item Interfaces: \texttt{ip addr}, \texttt{ip -s link} (fallback to \texttt{ifconfig} where needed)
+  \item Routing: \texttt{ip route} (fallback \texttt{route -n})
+  \item Connectivity test: \texttt{ping -c 1 8.8.8.8}
+\end{itemize}
+
+\chapter{Reporting}
+
+\section{Text Logs (TXT)}
+\texttt{monitor.sh} writes a timestamped report:
+\begin{itemize}
+  \item File name pattern: \texttt{logs/report\_YYYY-MM-DD\_HH-MM-SS.txt}
+  \item Includes: system metrics, sections, and alerts.
+\end{itemize}
+
+\section{Markdown Report (MD)}
+\texttt{markdown\_report.sh} generates a structured Markdown report intended for sharing/submission.
+
+\section{Live HTML Report}
+\texttt{html\_report.sh} generates \texttt{report.html}:
+\begin{itemize}
+  \item Auto-refreshes every 5 seconds.
+  \item Highlights the \textbf{CPU Temperature} extracted from the latest TXT log.
+  \item Embeds (escapes) the full TXT report for a complete "live" view.
+\end{itemize}
+
+\chapter{InfluxDB 2.x Integration (Historical Tracking)}
+
+\section{What is Stored}
+A small subset of metrics is written as InfluxDB line protocol (measurement \texttt{system\_metrics}) to support time-series queries and dashboards.
+
+\section{Configuration}
+The scripts read InfluxDB configuration from environment variables:
+\begin{itemize}
+  \item \texttt{INFLUX\_PROTOCOL} (default \texttt{http})
+  \item \texttt{INFLUX\_HOST} (default \texttt{localhost})
+  \item \texttt{INFLUX\_PORT} (default \texttt{8086})
+  \item \texttt{INFLUX\_ORG} (default \texttt{myorg})
+  \item \texttt{INFLUX\_BUCKET} (default \texttt{monitoring})
+  \item \texttt{INFLUX\_TOKEN} (default \texttt{mytoken})
+\end{itemize}
+
+\section{Write Endpoint}
+The scripts use the InfluxDB 2.x API:
+\texttt{/api/v2/write?org=...\&bucket=...\&precision=...}
+
+\chapter{How to Run}
+
+\section{Docker (Recommended for Demonstration)}
+\begin{lstlisting}[style=bash]
+# Build and start all services
+docker compose up -d --build
+
+# Check containers
+docker compose ps
+
+# Web reports
+# http://localhost:8080
+
+# InfluxDB UI
+# http://localhost:8086
+
+# Stop everything
+docker compose down
+\end{lstlisting}
+
+\section{Linux VM (Enable CPU Temperature in Containers)}
+On a real Linux host/VM, you can allow container access to sensor data using the compose override:
+\begin{lstlisting}[style=bash]
+docker compose -f docker-compose.yml -f docker-compose.linuxvm.yml up -d --build
+\end{lstlisting}
+
+\section{Local (Linux/WSL) Script Execution}
+\begin{lstlisting}[style=bash]
+# Generate a full TXT report
+./monitor.sh
+
+# Generate Markdown report
+./markdown_report.sh
+
+# Generate live HTML report
+./html_report.sh
+
+# Serve reports on http://localhost:8080
+./serve.sh
+\end{lstlisting}
+
+\section{Local (Windows) GUI}
+The Python GUI is intended to run locally on Windows (not in a container) and can display CPU temperature using LibreHardwareMonitor/OpenHardwareMonitor WMI providers when available.
+
+\chapter{Project Files and Structure}
+
+\section{Core Files}
+\begin{longtable}{p{0.35\textwidth}p{0.60\textwidth}}
+\toprule
+\textbf{File} & \textbf{Description} \\
+\midrule
+\texttt{monitor.sh} & Full system monitoring and TXT report generator; optional InfluxDB write. \\
+\texttt{markdown\_report.sh} & Full Markdown report generator. \\
+\texttt{html\_report.sh} & Generates \texttt{report.html} (live embedded TXT log). \\
+\texttt{serve.sh} & Starts the HTTP server for reports (port 8080). \\
+\texttt{docker-compose.yml} & Multi-container setup: collector, reporter, web, influxdb. \\
+\texttt{docker-compose.linuxvm.yml} & Linux VM override to mount \texttt{/sys} and enable privileged access for sensors. \\
+\texttt{Dockerfile} & Builds the project image with required monitoring tools and Python environment. \\
+\texttt{system\_monitor\_gui.py} & Tkinter GUI for live monitoring and report generation. \\
+\texttt{USAGE.md} & Quick run instructions and troubleshooting. \\
+\bottomrule
+\end{longtable}
+
+\chapter{Appendix}
+
+\section{docker-compose.yml (Excerpt)}
+\begin{lstlisting}[style=yaml]
+services:
+  collector:
+    image: ahmed-system-monitor-tool:1.0
+    depends_on:
+      - influxdb
+    command: ["bash", "-lc", "while true; do ./monitor.sh; sleep 15; done"]
+
+  reporter:
+    image: ahmed-system-monitor-tool:1.0
+    depends_on:
+      - influxdb
+    command: ["bash", "-lc", "while true; do ./markdown_report.sh; ./html_report.sh; sleep 30; done"]
+
+  web:
+    image: ahmed-system-monitor-tool:1.0
+    ports:
+      - "8080:8080"
+    command: ["bash", "-lc", "./serve.sh"]
+
+  influxdb:
+    image: influxdb:2.7
+    ports:
+      - "8086:8086"
+\end{lstlisting}
+
+\section{Professor Demo Checklist}
+\begin{enumerate}
+  \item Run: \texttt{docker compose up -d --build}
+  \item Open: \texttt{http://localhost:8080/report.html}
+  \item Verify: CPU temperature is visible (Linux VM recommended for container sensor access).
+  \item Open: \texttt{http://localhost:8086} (InfluxDB UI)
+  \item Stop: \texttt{docker compose down}
+\end{enumerate}
+
+\end{document}

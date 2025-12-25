@@ -1,0 +1,45 @@
+version: '3.8' # Use a recent version
+
+services:
+  system_monitor:
+    build: .
+    container_name: system-monitor
+    # --- Start of GUI/Display Changes ---
+    environment:
+      - PYTHONUNBUFFERED=1
+      # Set the DISPLAY variable to connect to the host's X server
+      - DISPLAY=${DISPLAY} 
+    volumes:
+      - .:/app
+      # Mount the X11 socket to allow the container to access the display
+      - /tmp/.X11-unix:/tmp/.X11-unix
+    # Run with host network mode for easier X server connectivity (optional, but often simpler)
+    # network_mode: "host" 
+    # Use a specific user (often needed for GUI apps, but can be complex)
+    # user: "1000:1000" 
+    # --- End of GUI/Display Changes ---
+    working_dir: /app
+    depends_on:
+      - influxdb
+    # You might want to override the entrypoint/command to run your GUI script
+    # For now, keeping it as the default CMD from the Dockerfile
+    # command: ["/gui_monitor.sh"] 
+    tty: true # Keep tty true
+
+  influxdb:
+    image: influxdb:2.7
+    container_name: influxdb
+    ports:
+      - "8086:8086"
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=admin123
+      - DOCKER_INFLUXDB_INIT_ORG=myorg
+      - DOCKER_INFLUXDB_INIT_BUCKET=monitoring
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=mytoken
+
+volumes:
+  influxdb_data:

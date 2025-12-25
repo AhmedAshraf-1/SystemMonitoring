@@ -1,0 +1,14 @@
+services:
+  collector:
+    privileged: true
+    volumes:
+      - .:/app
+      - /sys:/sys:ro
+      - /run/udev:/run/udev:ro
+
+  reporter:
+    privileged: true
+    volumes:
+      - .:/app
+      - /sys:/sys:ro
+      - /run/udev:/run/udev:ro
